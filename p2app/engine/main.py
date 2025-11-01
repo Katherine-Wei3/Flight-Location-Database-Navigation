@@ -8,7 +8,8 @@
 # This is the outermost layer of the part of the program that you'll need to build,
 # which means that YOU WILL DEFINITELY NEED TO MAKE CHANGES TO THIS FILE.
 
-
+import sqlite3
+from p2app.events import *
 
 class Engine:
     """An object that represents the application's engine, whose main role is to
@@ -19,7 +20,7 @@ class Engine:
 
     def __init__(self):
         """Initializes the engine"""
-        pass
+        self._connection = None
 
 
     def process_event(self, event):
@@ -29,4 +30,45 @@ class Engine:
         # This is a way to write a generator function that always yields zero values.
         # You'll want to remove this and replace it with your own code, once you start
         # writing your engine, but this at least allows the program to run.
-        yield from ()
+        if isinstance(event, OpenDatabaseEvent):
+            yield from self._open_database(event)
+        elif isinstance(event, QuitInitiatedEvent):
+            yield from self._quit_application()
+        elif isinstance(event, CloseDatabaseEvent):
+            yield from self._close_data_file()
+        elif isinstance(event, StartContinentSearchEvent):
+            yield from self._search_continents()
+
+
+    def _open_database(self, event: OpenDatabaseEvent):
+        """Attempt to open a SQLite database file"""
+        try:
+            self._connection = sqlite3.connect(str(event.path()))
+            self._connection.execute("PRAGMA foreign_keys = ON;")
+            yield DatabaseOpenedEvent(event.path())
+        except Exception as e:
+            yield DatabaseOpenFailedEvent(str(e))
+
+
+    def _quit_application(self):
+        """Handle user quitting the application"""
+        if self._connection:
+            self._connection.close()
+            self._connection = None
+            yield DatabaseClosedEvent()
+        yield EndApplicationEvent()
+
+
+    def _close_data_file(self):
+        """Handle user closing the currently open database file"""
+        if self._connection:
+            self._connection.close()
+            self._connection = None
+            yield DatabaseClosedEvent()
+
+
+    def _search_continents(self, ):
+        pass
+
+
+
