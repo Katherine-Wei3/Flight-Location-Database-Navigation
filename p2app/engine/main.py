@@ -37,8 +37,9 @@ class Engine:
         elif isinstance(event, CloseDatabaseEvent):
             yield from self._close_data_file()
         elif isinstance(event, StartContinentSearchEvent):
-            yield from self._search_continents()
-
+            yield from self._search_continents(event)
+        elif isinstance(event, LoadContinentEvent):
+            yield from self._load_continents(event)
 
     def _open_database(self, event: OpenDatabaseEvent):
         """Attempt to open a SQLite database file"""
@@ -67,8 +68,23 @@ class Engine:
             yield DatabaseClosedEvent()
 
 
-    def _search_continents(self, ):
-        pass
+    def _search_continents(self, event):
+        cursor = self._connection.execute(
+            "SELECT continent_id, continent_code, name FROM continent WHERE name = ? OR continent_code = ?;",
+            (event.name(), event.continent_code())
+        )
+        for continent_id, code, name in cursor.fetchall():
+            yield ContinentSearchResultEvent(continents.Continent(continent_id, code, name))
+
+
+    def _load_continents(self, event):
+        """Loads a continent using its continent_id."""
+        cursor = self._connection.execute(
+            "SELECT continent_id, continent_code, name FROM continent WHERE continent_id = ?;",
+            (event.continent_id(),)
+        )
+        continent_id, code, name = cursor.fetchone()
+        yield ContinentLoadedEvent(continents.Continent(continent_id, code, name))
 
 
 
