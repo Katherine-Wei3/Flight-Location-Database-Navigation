@@ -51,6 +51,10 @@ class Engine:
             yield from self._search_countries(event)
         elif isinstance(event, LoadCountryEvent):
             yield from self._load_countries(event)
+        elif isinstance(event, SaveNewCountryEvent):
+            yield from self._save_new_country(event)
+        elif isinstance(event, SaveCountryEvent):
+            yield from self._modify_country(event)
 
 
     def _open_database(self, event: OpenDatabaseEvent):
@@ -119,7 +123,9 @@ class Engine:
     def _modify_continent(self, event):
         try:
             cursor = self._connection.execute(
-                "UPDATE continent SET continent_code = ?, name = ? WHERE continent_id = ?;",
+                "UPDATE continent "
+                "SET continent_code = ?, name = ? "
+                "WHERE continent_id = ?;",
                 (
                     event.continent().continent_code,
                     event.continent().name,
@@ -127,13 +133,7 @@ class Engine:
                 )
             )
             self._connection.commit()
-            yield ContinentSavedEvent(
-                continents.Continent(
-                    event.continent().continent_code,
-                    event.continent().name,
-                    event.continent().continent_id
-                )
-            )
+            yield ContinentSavedEvent(event.continent())
         except Exception as e:
             yield SaveContinentFailedEvent(str(e))
 
@@ -160,4 +160,44 @@ class Engine:
         )
         country_id, country_code, name, continent_id, wikipedia_link, keywords = cursor.fetchone()
         yield CountryLoadedEvent(Country(country_id, country_code, name, continent_id, wikipedia_link, keywords))
+
+
+    def _save_new_country(self, event):
+        # FIXME: check if new country is saved successfully
+        try:
+            cursor = self._connection.execute(
+            "INSERT INTO country (country_code, name, continent_id, wikipedia_link, keywords) VALUES (?, ?, ?, ?, ?);",
+            (
+                event.country().country_code,
+                event.country().name,
+                event.country().continent_id,
+                event.country().wikipedia_link,
+                event.country().keywords)
+            )
+            self._connection.commit()
+            country_id = cursor.lastrowid
+            yield CountrySavedEvent(Country(country_id, event.country().country_code, event.country().name, event.country().continent_id, event.country().wikipedia_link, event.country().keywords))
+        except Exception as e:
+            yield SaveCountryFailedEvent(str(e))
+
+
+    def _modify_country(self, event):
+        try:
+            cursor = self._connection.execute(
+                "UPDATE country "
+                "SET country_code = ?, name = ?, continent_id = ?, wikipedia_link = ?, keywords = ? "
+                "WHERE country_id = ?;",
+                (
+                    event.country().country_code,
+                    event.country().name,
+                    event.country().continent_id,
+                    event.country().wikipedia_link,
+                    event.country().keywords,
+                    event.country().country_id
+                )
+            )
+            self._connection.commit()
+            yield CountrySavedEvent(event.country())
+        except Exception as e:
+            yield SaveCountryFailedEvent(str(e))
 
