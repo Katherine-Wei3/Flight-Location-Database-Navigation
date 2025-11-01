@@ -47,6 +47,12 @@ class Engine:
         elif isinstance(event, SaveContinentEvent):
             yield from self._modify_continent(event)
 
+        elif isinstance(event, StartCountrySearchEvent):
+            yield from self._search_countries(event)
+        elif isinstance(event, LoadCountryEvent):
+            yield from self._load_countries(event)
+
+
     def _open_database(self, event: OpenDatabaseEvent):
         """Attempt to open a SQLite database file"""
         try:
@@ -75,12 +81,13 @@ class Engine:
 
 
     def _search_continents(self, event):
+        """Searches for continents in database, yields one ContinentSearchResultEvent for each continent found in the search"""
         cursor = self._connection.execute(
             "SELECT continent_id, continent_code, name FROM continent WHERE name = ? OR continent_code = ?;",
             (event.name(), event.continent_code())
         )
         for continent_id, code, name in cursor.fetchall():
-            yield ContinentSearchResultEvent(continents.Continent(continent_id, code, name))
+            yield ContinentSearchResultEvent(Continent(continent_id, code, name))
 
 
     def _load_continents(self, event):
@@ -90,7 +97,7 @@ class Engine:
             (event.continent_id(),)
         )
         continent_id, code, name = cursor.fetchone()
-        yield ContinentLoadedEvent(continents.Continent(continent_id, code, name))
+        yield ContinentLoadedEvent(Continent(continent_id, code, name))
 
 
     def _save_new_continent(self, event):
@@ -99,6 +106,7 @@ class Engine:
                 "INSERT INTO continent (continent_code, name) VALUES (?, ?);",
                 (event.continent().continent_code, event.continent().name)
             )
+            self._connection.commit()
             continent_id = cursor.lastrowid
             yield ContinentSavedEvent(
                 continents.Continent(continent_id, event.continent().continent_code,
@@ -118,6 +126,7 @@ class Engine:
                     event.continent().continent_id
                 )
             )
+            self._connection.commit()
             yield ContinentSavedEvent(
                 continents.Continent(
                     event.continent().continent_code,
@@ -128,4 +137,27 @@ class Engine:
         except Exception as e:
             yield SaveContinentFailedEvent(str(e))
 
+
+    def _search_countries(self, event):
+        """Searches for countries in database, yields one CountrySearchResultEvent for each country found in the search"""
+        cursor = self._connection.execute(
+            "SELECT country_id, country_code, name, continent_id, wikipedia_link, keywords "
+            "FROM country "
+            "WHERE name = ? OR country_code = ?;",
+            (event.name(), event.country_code())
+        )
+        for country_id, country_code, name, continent_id, wikipedia_link, keywords in cursor.fetchall():
+            yield CountrySearchResultEvent(Country(country_id, country_code, name, continent_id, wikipedia_link, keywords))
+
+
+    def _load_countries(self, event):
+        """Loads a country using its country_id."""
+        cursor = self._connection.execute(
+            "SELECT country_id, country_code, name, continent_id, wikipedia_link, keywords "
+            "FROM country "
+            "WHERE country_id = ?",
+            (event.country_id(),)
+        )
+        country_id, country_code, name, continent_id, wikipedia_link, keywords = cursor.fetchone()
+        yield CountryLoadedEvent(Country(country_id, country_code, name, continent_id, wikipedia_link, keywords))
 
