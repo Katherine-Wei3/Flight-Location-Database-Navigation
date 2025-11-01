@@ -9,6 +9,8 @@
 # which means that YOU WILL DEFINITELY NEED TO MAKE CHANGES TO THIS FILE.
 
 import sqlite3
+from logging import exception, error
+
 from p2app.events import *
 
 class Engine:
@@ -40,6 +42,10 @@ class Engine:
             yield from self._search_continents(event)
         elif isinstance(event, LoadContinentEvent):
             yield from self._load_continents(event)
+        elif isinstance(event, SaveNewContinentEvent):
+            yield from self._save_new_continent(event)
+        elif isinstance(event, SaveContinentEvent):
+            yield from self._modify_continent(event)
 
     def _open_database(self, event: OpenDatabaseEvent):
         """Attempt to open a SQLite database file"""
@@ -86,5 +92,40 @@ class Engine:
         continent_id, code, name = cursor.fetchone()
         yield ContinentLoadedEvent(continents.Continent(continent_id, code, name))
 
+
+    def _save_new_continent(self, event):
+        try:
+            cursor = self._connection.execute(
+                "INSERT INTO continent (continent_code, name) VALUES (?, ?);",
+                (event.continent().continent_code, event.continent().name)
+            )
+            continent_id = cursor.lastrowid
+            yield ContinentSavedEvent(
+                continents.Continent(continent_id, event.continent().continent_code,
+                                     event.continent().name)
+            )
+        except Exception as e:
+            yield SaveContinentFailedEvent(str(e))
+
+
+    def _modify_continent(self, event):
+        try:
+            cursor = self._connection.execute(
+                "UPDATE continent SET continent_code = ?, name = ? WHERE continent_id = ?;",
+                (
+                    event.continent().continent_code,
+                    event.continent().name,
+                    event.continent().continent_id
+                )
+            )
+            yield ContinentSavedEvent(
+                continents.Continent(
+                    event.continent().continent_code,
+                    event.continent().name,
+                    event.continent().continent_id
+                )
+            )
+        except Exception as e:
+            yield SaveContinentFailedEvent(str(e))
 
 
