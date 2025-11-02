@@ -32,38 +32,42 @@ class Engine:
         # This is a way to write a generator function that always yields zero values.
         # You'll want to remove this and replace it with your own code, once you start
         # writing your engine, but this at least allows the program to run.
-        if isinstance(event, OpenDatabaseEvent):
-            yield from self._open_database(event)
-        elif isinstance(event, QuitInitiatedEvent):
-            yield from self._quit_application()
-        elif isinstance(event, CloseDatabaseEvent):
-            yield from self._close_data_file()
-        elif isinstance(event, StartContinentSearchEvent):
-            yield from self._search_continents(event)
-        elif isinstance(event, LoadContinentEvent):
-            yield from self._load_continents(event)
-        elif isinstance(event, SaveNewContinentEvent):
-            yield from self._save_new_continent(event)
-        elif isinstance(event, SaveContinentEvent):
-            yield from self._modify_continent(event)
+        try:
+            if isinstance(event, OpenDatabaseEvent):
+                yield from self._open_database(event)
+            elif isinstance(event, QuitInitiatedEvent):
+                yield from self._quit_application()
+            elif isinstance(event, CloseDatabaseEvent):
+                yield from self._close_data_file()
+            elif isinstance(event, StartContinentSearchEvent):
+                yield from self._search_continents(event)
+            elif isinstance(event, LoadContinentEvent):
+                yield from self._load_continents(event)
+            elif isinstance(event, SaveNewContinentEvent):
+                yield from self._save_new_continent(event)
+            elif isinstance(event, SaveContinentEvent):
+                yield from self._modify_continent(event)
 
-        elif isinstance(event, StartCountrySearchEvent):
-            yield from self._search_countries(event)
-        elif isinstance(event, LoadCountryEvent):
-            yield from self._load_countries(event)
-        elif isinstance(event, SaveNewCountryEvent):
-            yield from self._save_new_country(event)
-        elif isinstance(event, SaveCountryEvent):
-            yield from self._modify_country(event)
+            elif isinstance(event, StartCountrySearchEvent):
+                yield from self._search_countries(event)
+            elif isinstance(event, LoadCountryEvent):
+                yield from self._load_countries(event)
+            elif isinstance(event, SaveNewCountryEvent):
+                yield from self._save_new_country(event)
+            elif isinstance(event, SaveCountryEvent):
+                yield from self._modify_country(event)
 
-        elif isinstance(event, StartRegionSearchEvent):
-            yield from self._search_regions(event)
-        elif isinstance(event, LoadRegionEvent):
-            yield from self._load_regions(event)
-        elif isinstance(event, SaveNewRegionEvent):
-            yield from self._save_new_region(event)
-        elif isinstance(event, SaveRegionEvent):
-            yield from self._modify_region(event)
+            elif isinstance(event, StartRegionSearchEvent):
+                yield from self._search_regions(event)
+            elif isinstance(event, LoadRegionEvent):
+                yield from self._load_regions(event)
+            elif isinstance(event, SaveNewRegionEvent):
+                yield from self._save_new_region(event)
+            elif isinstance(event, SaveRegionEvent):
+                yield from self._modify_region(event)
+
+        except Exception as e:
+            yield ErrorEvent(str(e))
 
 
     def _open_database(self, event: OpenDatabaseEvent):
@@ -172,6 +176,7 @@ class Engine:
 
 
     def _save_new_country(self, event):
+        """ Save new country by providing country_code, name, continent_id, wikipedia_link, keywords"""
         # FIXME: check if new country is saved successfully
         try:
             cursor = self._connection.execute(
@@ -236,4 +241,59 @@ class Engine:
         yield RegionLoadedEvent(
             Region(region_id, region_code, local_code, name, continent_id, country_id, wikipedia_link, keywords)
         )
+
+
+    def _save_new_region(self, event):
+        """Save new region by providing region_code, local_code, name, continent_id, country_id, wikipedia_link, keywords"""
+        try:
+            cursor = self._connection.execute(
+                "INSERT INTO region (region_code, local_code, name, continent_id, country_id, wikipedia_link, keywords) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?);",
+                (
+                    event.region().region_code,
+                    event.region().local_code,
+                    event.region().name,
+                    event.region().continent_id,
+                    event.region().country_id,
+                    event.region().wikipedia_link,
+                    event.region().keywords
+                )
+            )
+            self._connection.commit()
+            region_id = cursor.lastrowid
+            yield RegionSavedEvent(
+                Region(region_id,
+                        event.region().region_code,
+                        event.region().local_code,
+                        event.region().name,
+                        event.region().continent_id,
+                        event.region().country_id,
+                        event.region().wikipedia_link,
+                        event.region().keywords)
+            )
+        except Exception as e:
+            yield SaveRegionFailedEvent(str(e))
+
+
+    def _modify_region(self, event):
+        try:
+            self._connection.execute(
+                "UPDATE region "
+                "SET region_code = ?, local_code = ?, name = ?, continent_id = ?, country_id = ?, wikipedia_link = ?, keywords = ? "
+                "WHERE region_id = ?;",
+                (
+                    event.region().region_code,
+                     event.region().local_code,
+                     event.region().name,
+                     event.region().continent_id,
+                     event.region().country_id,
+                     event.region().wikipedia_link,
+                     event.region().keywords,
+                     event.region().region_id
+                )
+            )
+            self._connection.commit()
+            yield RegionSavedEvent(event.region())
+        except Exception as e:
+            yield SaveRegionFailedEvent(str(e))
 
