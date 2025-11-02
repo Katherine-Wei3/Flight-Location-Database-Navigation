@@ -56,6 +56,15 @@ class Engine:
         elif isinstance(event, SaveCountryEvent):
             yield from self._modify_country(event)
 
+        elif isinstance(event, StartRegionSearchEvent):
+            yield from self._search_regions(event)
+        elif isinstance(event, LoadRegionEvent):
+            yield from self._load_regions(event)
+        elif isinstance(event, SaveNewRegionEvent):
+            yield from self._save_new_region(event)
+        elif isinstance(event, SaveRegionEvent):
+            yield from self._modify_region(event)
+
 
     def _open_database(self, event: OpenDatabaseEvent):
         """Attempt to open a SQLite database file"""
@@ -183,7 +192,7 @@ class Engine:
 
     def _modify_country(self, event):
         try:
-            cursor = self._connection.execute(
+            self._connection.execute(
                 "UPDATE country "
                 "SET country_code = ?, name = ?, continent_id = ?, wikipedia_link = ?, keywords = ? "
                 "WHERE country_id = ?;",
@@ -200,4 +209,31 @@ class Engine:
             yield CountrySavedEvent(event.country())
         except Exception as e:
             yield SaveCountryFailedEvent(str(e))
+
+
+    def _search_regions(self, event):
+        """Search for regions using region_code or local_code or name"""
+        cursor = self._connection.execute(
+            "SELECT region_id, region_code, local_code, name, continent_id, country_id, wikipedia_link, keywords "
+            "FROM region "
+            "WHERE region_code = ? OR local_code = ? OR name = ?;",
+            (event.region_code(), event.local_code(), event.name())
+        )
+        for region_id, region_code, local_code, name, continent_id, country_id, wikipedia_link, keywords in cursor.fetchall():
+            yield RegionSearchResultEvent(
+                Region(region_id, region_code, local_code, name, continent_id, country_id, wikipedia_link, keywords))
+
+
+    def _load_regions(self, event):
+        """Loads a region using its region_id."""
+        cursor = self._connection.execute(
+            "SELECT region_id, region_code, local_code, name, continent_id, country_id, wikipedia_link, keywords "
+            "FROM region "
+            "WHERE region_id = ?",
+            (event.region_id(),)
+        )
+        region_id, region_code, local_code, name, continent_id, country_id, wikipedia_link, keywords = cursor.fetchone()
+        yield RegionLoadedEvent(
+            Region(region_id, region_code, local_code, name, continent_id, country_id, wikipedia_link, keywords)
+        )
 
